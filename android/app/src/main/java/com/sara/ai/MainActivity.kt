@@ -1,9 +1,18 @@
-
 package com.sara.ai
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,9 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,29 +38,243 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SaraApp() {
-    var message by remember { mutableStateOf("") }
-    var reply by remember { mutableStateOf("Hello Boss! Main SARA hoon. Aapki kya help karun?") }
-    var loading by remember { mutableStateOf(false) }
+    val activity = LocalContext.current as ComponentActivity
 
-    val activity = androidx.compose.ui.platform.LocalContext.current as ComponentActivity
+    var message by remember { mutableStateOf("") }
+    var reply by remember {
+        mutableStateOf("Hello Boss! Main SARA hoon. Aapki kya help karun?")
+    }
+    var loading by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ready") }
+    var ttsReady by remember { mutableStateOf(false) }
+
+    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    DisposableEffect(activity) {
+        val engine = TextToSpeech(activity) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                ttsReady = true
+            }
+        }
+
+        tts = engine
+
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            tts = null
+        }
+    }
+
+    fun speak(text: String) {
+        val engine = tts ?: return
+        if (!ttsReady) return
+
+        val hindi = text.any { it in '\u0900'..'\u097F' }
+        val locale = if (hindi) Locale("hi", "IN") else Locale.US
+
+        val voices = engine.voices ?: emptySet<Voice>()
+        val femaleVoice = voices.firstOrNull {
+            it.locale.language == locale.language &&
+            (it.name.contains("female", true) ||
+             it.name.contains("fem", true))
+        }
+
+        if (femaleVoice != null) {
+            engine.voice = femaleVoice
+        } else {
+            engine.language = locale
+        }
+
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "SARA_REPLY")
+    }
+
+    fun sendQuestion(question: String) {
+        if (question.isBlank() || loading) return
+
+        loading = true
+        message = question
+        status = "SARA is thinking..."
+
+        Thread {
+            val result = try {
+                val connection = URL(
+                    "http://127.0.0.1:3000/api/sara"
+                ).openConnection() as HttpURLConnection
+
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 30000
+                connection.doOutput = true
+                connection.setRequestProperty(
+                    "Content-Type",
+                    "application/json"
+                )
+
+                val data = JSONObject()
+                    .put("message", question)
+                    .toString()
+
+                connection.outputStream.use {
+                    it.write(data.toByteArray(Charsets.UTF_8))
+                }
+
+                val responseCode = connection.responseCode
+                val stream = if (responseCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+
+                val response = stream.bufferedReader().use {
+                    it.readText()
+                }
+
+                connection.disconnect()
+
+                if (responseCode !in 200..299) {
+                    "Server Error ($responseCode): $response"
+                } else {
+                    JSONObject(response).optString(
+                        "reply",
+                        "SARA ko jawab nahi mila."
+                    )
+                }
+            } catch (e: Exception) {
+                "Connection Error: ${e.message}"
+            }
+
+            activity.runOnUiThread {
+                reply = result
+                loading = false
+                status = "Ready"
+                message = ""
+                speak(result)
+            }
+        }.start()
+    }
+
+    var speechRecognizer by remember {
+        mutableStateOf<SpeechRecognizer?>(null)
+    }
+
+    DisposableEffect(activity) {
+        if (SpeechRecognizer.isRecognitionAvailable(activity)) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(activity)
+        }
+
+        onDispose {
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+        }
+    }
+
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            status = "Listening..."
+            listening = true
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    status = "Listening..."
+                }
+
+                override fun onBeginningOfSpeech() {
+                    status = "Haan Boss, boliye..."
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {
+                    status = "Processing voice..."
+                }
+
+                override fun onError(error: Int) {
+                    listening = false
+                    status = "Voice error: $error. Try again."
+                }
+
+                override fun onResults(results: Bundle?) {
+                    listening = false
+                    val spokenText = results
+                        ?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )?.firstOrNull()
+
+                    if (!spokenText.isNullOrBlank()) {
+                        message = spokenText
+                        sendQuestion(spokenText)
+                    } else {
+                        status = "Awaaz samajh nahi aayi. Try again."
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            if (speechRecognizer != null) {
+                speechRecognizer?.startListening(intent)
+            } else {
+                listening = false
+                status = "Speech recognition unavailable."
+            }
+        } else {
+            status = "Microphone permission denied."
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF080D18)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(60.dp))
+            Spacer(Modifier.height(45.dp))
 
-            Text("SARA AI", color = Color(0xFF00D9FF), fontSize = 36.sp)
+            Text(
+                "SARA AI",
+                color = Color(0xFF00D9FF),
+                fontSize = 36.sp
+            )
 
-            Text("Your Personal AI Assistant", color = Color.White)
+            Text(
+                "Your Personal AI Assistant",
+                color = Color.White
+            )
 
-            Spacer(Modifier.height(35.dp))
+            Spacer(Modifier.height(20.dp))
 
-            Text(reply, color = Color.White, fontSize = 18.sp)
+            Text(
+                status,
+                color = Color(0xFF00D9FF),
+                fontSize = 14.sp
+            )
+
+            Spacer(Modifier.height(25.dp))
+
+            Text(
+                reply,
+                color = Color.White,
+                fontSize = 18.sp
+            )
 
             Spacer(Modifier.height(25.dp))
 
@@ -56,69 +282,54 @@ fun SaraApp() {
                 value = message,
                 onValueChange = { message = it },
                 label = { Text("Ask SARA anything") },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !loading
             )
 
             Spacer(Modifier.height(15.dp))
 
             Button(
                 onClick = {
-                    if (message.isNotBlank() && !loading) {
-                        val question = message
-                        loading = true
-
-                        Thread {
-                            val result = try {
-                                val connection = URL(
-                                    "http://127.0.0.1:3000/api/sara"
-                                ).openConnection() as HttpURLConnection
-
-                                connection.requestMethod = "POST"
-                                connection.connectTimeout = 10000
-                                connection.readTimeout = 30000
-                                connection.doOutput = true
-                                connection.setRequestProperty(
-                                    "Content-Type",
-                                    "application/json"
-                                )
-
-                                val data = JSONObject()
-                                    .put("message", question)
-                                    .toString()
-
-                                connection.outputStream.use {
-                                    it.write(data.toByteArray(Charsets.UTF_8))
-                                }
-
-                                val response = connection.inputStream
-                                    .bufferedReader().use { it.readText() }
-
-                                connection.disconnect()
-
-                                JSONObject(response).optString(
-                                    "reply",
-                                    "SARA ko jawab nahi mila."
-                                )
-                            } catch (e: Exception) {
-                                "Connection Error: ${e.message}"
-                            }
-
-                            activity.runOnUiThread {
-                                reply = result
-                                loading = false
-                            }
-                        }.start()
-
-                        message = ""
+                    if (message.isNotBlank()) {
+                        sendQuestion(message)
                     }
                 },
                 enabled = !loading,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text(if (loading) "SARA is thinking..." else "Talk to SARA")
+                Text(if (loading) "SARA is thinking..." else "Send Message")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(
+                            activity,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                enabled = !loading && !listening,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(if (listening) "Listening..." else "🎤 Speak to SARA")
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = { speak(reply) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("🔊 Speak Again")
             }
         }
     }
 }
-
