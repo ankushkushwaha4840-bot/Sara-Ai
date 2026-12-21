@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -75,6 +76,7 @@ fun SaraApp() {
         val locale = if (hindi) Locale("hi", "IN") else Locale.US
 
         val voices = engine.voices ?: emptySet<Voice>()
+        voices.filter { it.locale.language == "hi" || it.locale.language == "en" }.forEach { Log.d("SARA_VOICES", "${it.name} | ${it.locale} | quality=${it.quality} | network=${it.isNetworkConnectionRequired}") }
         val femaleVoice = voices.firstOrNull {
             it.locale.language == locale.language &&
             (it.name.contains("female", true) ||
