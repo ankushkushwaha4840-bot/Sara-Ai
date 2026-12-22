@@ -16,6 +16,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -287,6 +295,7 @@ fun SaraApp() {
         }
     }
 
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFF080D18)
@@ -294,49 +303,153 @@ fun SaraApp() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF101B35),
+                            Color(0xFF080D18),
+                            Color(0xFF160D2C)
+                        )
+                    )
+                )
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(Modifier.height(25.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "SARA AI",
+                        color = Color(0xFF55DFFF),
+                        fontSize = 28.sp
+                    )
+                    Text(
+                        "YOUR PERSONAL AI ASSISTANT",
+                        color = Color.LightGray,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Text(
+                    "● ONLINE",
+                    color = Color(0xFF46F5B0),
+                    fontSize = 12.sp
+                )
+            }
+
             Spacer(Modifier.height(45.dp))
 
+            Box(
+                modifier = Modifier
+                    .size(190.dp)
+                    .shadow(25.dp, CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                Color(0xFF536BFF),
+                                Color(0xFF242A79),
+                                Color(0xFF10152E)
+                            )
+                        ),
+                        CircleShape
+                    )
+                    .border(
+                        2.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF00E5FF),
+                                Color(0xFF9B5CFF)
+                            )
+                        ),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(115.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    Color(0xFF9DCAFF),
+                                    Color(0xFF536BFF),
+                                    Color(0xFF251A69)
+                                )
+                            ),
+                            CircleShape
+                        )
+                        .border(
+                            2.dp,
+                            Color(0xFF9DEBFF),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "S",
+                        color = Color.White,
+                        fontSize = 65.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+
             Text(
-                "SARA AI",
-                color = Color(0xFF00D9FF),
-                fontSize = 36.sp
+                "Hello Boss!",
+                color = Color.White,
+                fontSize = 25.sp
             )
 
             Text(
-                "Your Personal AI Assistant",
-                color = Color.White
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                status,
-                color = Color(0xFF00D9FF),
+                "I'm SARA. Ready to assist you.",
+                color = Color(0xFF9DB7D9),
                 fontSize = 14.sp
             )
 
             Spacer(Modifier.height(25.dp))
 
-            Text(
-                reply,
-                color = Color.White,
-                fontSize = 18.sp
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF17243B)
+                )
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        "✦ SARA'S RESPONSE",
+                        color = Color(0xFF55DFFF),
+                        fontSize = 13.sp
+                    )
 
-            Spacer(Modifier.height(25.dp))
+                    Spacer(Modifier.height(10.dp))
+
+                    Text(
+                        reply,
+                        color = Color.White,
+                        fontSize = 16.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
 
             OutlinedTextField(
                 value = message,
                 onValueChange = { message = it },
                 label = { Text("Ask SARA anything") },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !loading
+                enabled = !loading,
+                shape = RoundedCornerShape(16.dp)
             )
 
-            Spacer(Modifier.height(15.dp))
+            Spacer(Modifier.height(14.dp))
 
             Button(
                 onClick = {
@@ -345,41 +458,60 @@ fun SaraApp() {
                     }
                 },
                 enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(55.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF315BEA)
+                )
             ) {
-                Text(if (loading) "SARA is thinking..." else "Send Message")
+                Text(
+                    if (loading) "SARA IS THINKING..." else "SEND MESSAGE",
+                    fontSize = 15.sp
+                )
             }
 
             Spacer(Modifier.height(12.dp))
 
             Button(
                 onClick = {
-                    if (ContextCompat.checkSelfPermission(
-                            activity,
-                            Manifest.permission.RECORD_AUDIO
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 enabled = !loading && !listening,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(55.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF6339B9)
+                )
             ) {
-                Text(if (listening) "Listening..." else "🎤 Speak to SARA")
+                Text(
+                    if (listening) "LISTENING..." else "🎤  TALK TO SARA",
+                    fontSize = 15.sp
+                )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
                 onClick = { speak(reply) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Text("🔊 Speak Again")
+                Text("🔊  REPEAT SARA'S VOICE")
             }
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                status,
+                color = Color(0xFF55DFFF),
+                fontSize = 13.sp
+            )
+
+            Spacer(Modifier.height(25.dp))
         }
     }
 }
