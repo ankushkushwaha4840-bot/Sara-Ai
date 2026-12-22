@@ -2,6 +2,9 @@ package com.sara.ai
 
 import android.Manifest
 import android.content.Intent
+import android.media.MediaPlayer
+import android.util.Base64
+import java.io.File
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -60,6 +63,38 @@ fun SaraApp() {
     var ttsReady by remember { mutableStateOf(false) }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+
+    var lastAudio by remember { mutableStateOf<String?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    fun playSaraAudio(audioBase64: String): Boolean {
+        return try {
+            mediaPlayer?.release()
+            val audioBytes = Base64.decode(audioBase64, Base64.DEFAULT)
+            val audioFile = File(activity.cacheDir, "sara_reply.wav")
+            audioFile.writeBytes(audioBytes)
+
+            val player = MediaPlayer()
+            mediaPlayer = player
+            player.setDataSource(audioFile.absolutePath)
+            player.setOnCompletionListener {
+                it.release()
+                if (mediaPlayer === it) mediaPlayer = null
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                mp.release()
+                if (mediaPlayer === mp) mediaPlayer = null
+                true
+            }
+            player.prepare()
+            player.start()
+            true
+        } catch (e: Exception) {
+            Log.e("SARA_AUDIO", "Playback failed", e)
+            false
+        }
+    }
+
 
     DisposableEffect(activity) {
         val engine = TextToSpeech(activity) { result ->
@@ -144,21 +179,22 @@ fun SaraApp() {
                 connection.disconnect()
 
                 if (responseCode !in 200..299) {
-                    Triple("Server Error ($responseCode): $response", "NONE", "")
+                    Triple("Server Error ($responseCode): $response", "NONE", "" to null)
                 } else {
                     val json = JSONObject(response)
                     Triple(
                         json.optString("reply", "SARA ko jawab nahi mila."),
                         json.optString("action", "NONE"),
-                        json.optString("target", "")
+                        json.optString("target", "") to json.optString("audio").takeIf { it.isNotBlank() }
                     )
                 }
             } catch (e: Exception) {
-                Triple("Connection Error: ${e.message}", "NONE", "")
+                Triple("Connection Error: ${e.message}", "NONE", "" to null)
             }
 
             activity.runOnUiThread {
-                val (answer, action, target) = result
+                val (answer, action, actionData) = result
+                val (target, audio) = actionData
 
                 when (action) {
                     "OPEN_APP" -> {
@@ -205,10 +241,13 @@ fun SaraApp() {
                 }
 
                 reply = answer
+                lastAudio = audio
                 loading = false
                 status = "Ready"
                 message = ""
-                speak(answer)
+                if (audio == null || !playSaraAudio(audio)) {
+                    speak(answer)
+                }
             }
         }.start()
     }
@@ -496,7 +535,7 @@ fun SaraApp() {
             Spacer(Modifier.height(10.dp))
 
             OutlinedButton(
-                onClick = { speak(reply) },
+                onClick = { if (lastAudio == null || !playSaraAudio(lastAudio!!)) speak(reply) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
