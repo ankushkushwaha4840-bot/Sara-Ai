@@ -15,6 +15,8 @@ if (!apiKey || apiKey === 'YAHAN_APNI_GEMINI_API_KEY_DALEIN') {
 
 const ai = new GoogleGenAI({ apiKey });
 
+
+
 const SYSTEM_INSTRUCTION = `
 You are SARA, a futuristic, intelligent, female personal AI assistant inspired by JARVIS.
 Personality:
@@ -92,6 +94,7 @@ app.post('/api/sara', async (req, res) => {
     });
 
     const parsed = JSON.parse(response.text);
+
     res.json(parsed);
   } catch (error) {
     console.error("Gemini API Error:", error);

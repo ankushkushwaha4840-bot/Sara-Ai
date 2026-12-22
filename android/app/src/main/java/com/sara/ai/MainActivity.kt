@@ -2,6 +2,7 @@ package com.sara.ai
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
@@ -132,27 +133,74 @@ fun SaraApp() {
                 val response = stream.bufferedReader().use {
                     it.readText()
                 }
-
                 connection.disconnect()
 
                 if (responseCode !in 200..299) {
-                    "Server Error ($responseCode): $response"
+                    Triple("Server Error ($responseCode): $response", "NONE", "")
                 } else {
-                    JSONObject(response).optString(
-                        "reply",
-                        "SARA ko jawab nahi mila."
+                    val json = JSONObject(response)
+                    Triple(
+                        json.optString("reply", "SARA ko jawab nahi mila."),
+                        json.optString("action", "NONE"),
+                        json.optString("target", "")
                     )
                 }
             } catch (e: Exception) {
-                "Connection Error: ${e.message}"
+                Triple("Connection Error: ${e.message}", "NONE", "")
             }
 
             activity.runOnUiThread {
-                reply = result
+                val (answer, action, target) = result
+
+                when (action) {
+                    "OPEN_APP" -> {
+                        val appName = target.trim().lowercase()
+                        val packageName = when (appName) {
+                            "youtube" -> "com.google.android.youtube"
+                            "whatsapp" -> "com.whatsapp"
+                            "instagram" -> "com.instagram.android"
+                            "chrome" -> "com.android.chrome"
+                            else -> null
+                        }
+
+                        if (appName == "settings") {
+                            activity.startActivity(
+                                Intent(android.provider.Settings.ACTION_SETTINGS)
+                            )
+                        } else if (packageName != null) {
+                            val launchIntent =
+                                activity.packageManager.getLaunchIntentForPackage(packageName)
+                            if (launchIntent != null) {
+                                activity.startActivity(launchIntent)
+                            }
+                        }
+                    }
+
+                    "YOUTUBE_SEARCH" -> {
+                        val url = "https://www.youtube.com/results?search_query=${Uri.encode(target)}"
+                        activity.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        )
+                    }
+
+                    "INSTAGRAM_PROFILE" -> {
+                        val username = target.trim().removePrefix("@")
+                        if (username.matches(Regex("[A-Za-z0-9._]{1,30}"))) {
+                            activity.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://www.instagram.com/$username/")
+                                )
+                            )
+                        }
+                    }
+                }
+
+                reply = answer
                 loading = false
                 status = "Ready"
                 message = ""
-                speak(result)
+                speak(answer)
             }
         }.start()
     }
