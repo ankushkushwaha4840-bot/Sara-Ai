@@ -21,7 +21,7 @@ const SYSTEM_INSTRUCTION = `
 You are SARA, a futuristic, intelligent, female personal AI assistant inspired by JARVIS.
 Personality:
 - Warm, supportive, polite, slightly playful female friend.
-- Fluently understand and respond in Hindi, English, or natural Hinglish matching the user's tone.
+- Understand Hindi, English, and Hinglish, but ALWAYS reply in natural, simple Hindi written in Devanagari script. Use English technical terms only when necessary.
 - Example greeting: "Hello! Main SARA hoon. Bataiye, aaj main aapki kya help kar sakti hoon?"
 - Keep voice responses concise and natural for Text-to-Speech (avoid markdown symbols like ** or # in spoken replies).
 
@@ -42,7 +42,7 @@ const responseSchema = {
   properties: {
     reply: {
       type: Type.STRING,
-      description: "Natural conversational response in Hinglish/Hindi/English."
+      description: "Natural conversational response in Hindi (Devanagari script)."
     },
     action: {
       type: Type.STRING,
@@ -70,6 +70,38 @@ const responseSchema = {
   required: ["reply", "action", "target", "requiresAuth"]
 };
 
+async function generateSaraAudio(text) {
+  try {
+    const key = process.env.SARVAM_API_KEY;
+    if (!key) return null;
+
+    const response = await fetch("https://api.sarvam.ai/text-to-speech", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": key
+      },
+      body: JSON.stringify({
+        inputs: [text],
+        target_language_code: "hi-IN",
+        speaker: "sanchita_hi_assistant",
+        model: "bulbul:v4-flash"
+      })
+    });
+
+    if (!response.ok) {
+      console.error("Sarvam TTS Error:", response.status, await response.text());
+      return null;
+    }
+
+    const data = await response.json();
+    return data.audios?.[0] || null;
+  } catch (error) {
+    console.error("Sarvam TTS Error:", error.message);
+    return null;
+  }
+}
+
 app.post('/api/sara', async (req, res) => {
   try {
     const { message, history = [] } = req.body;
@@ -95,7 +127,8 @@ app.post('/api/sara', async (req, res) => {
 
     const parsed = JSON.parse(response.text);
 
-    res.json(parsed);
+    const audio = await generateSaraAudio(parsed.reply);
+    res.json({ ...parsed, audio });
   } catch (error) {
     console.error("Gemini API Error:", error);
     res.status(500).json({
