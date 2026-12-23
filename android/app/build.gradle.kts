@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId = "com.sara.ai"
-        minSdk = 23
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
@@ -37,4 +37,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("com.github.msnilsen:openwakeword-android:0.1.0")
 }
