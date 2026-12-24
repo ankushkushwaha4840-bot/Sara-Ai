@@ -8,6 +8,7 @@ import java.io.File
 import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Build
 import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -264,6 +265,67 @@ fun SaraApp() {
         onDispose {
             speechRecognizer?.destroy()
             speechRecognizer = null
+        }
+    }
+
+    var wakeListening by remember { mutableStateOf(false) }
+
+    fun startWakeService() {
+        try {
+            val serviceIntent = Intent(activity, SaraListeningService::class.java)
+            activity.startForegroundService(serviceIntent)
+            wakeListening = true
+            status = "Wake listening requested. Test phrase: Hey Jarvis"
+        } catch (e: Exception) {
+            wakeListening = false
+            status = "Wake service error: ${e.message}"
+        }
+    }
+
+    val wakeMicPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startWakeService()
+        } else {
+            status = "Microphone permission denied for wake listening."
+        }
+    }
+
+    val wakeNotificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (ContextCompat.checkSelfPermission(
+                    activity,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                startWakeService()
+            } else {
+                wakeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            status = "Allow notifications to use visible wake listening."
+        }
+    }
+
+    fun requestWakeListening() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wakeNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (ContextCompat.checkSelfPermission(
+                activity,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wakeMicPermission.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            startWakeService()
         }
     }
 
@@ -530,6 +592,37 @@ fun SaraApp() {
                     if (listening) "LISTENING..." else "🎤  TALK TO SARA",
                     fontSize = 15.sp
                 )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = { requestWakeListening() },
+                enabled = !wakeListening,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF087F8C)
+                )
+            ) {
+                Text("START WAKE WORD LISTENING", fontSize = 14.sp)
+            }
+
+            OutlinedButton(
+                onClick = {
+                    activity.stopService(
+                        Intent(activity, SaraListeningService::class.java)
+                    )
+                    wakeListening = false
+                    status = "Wake listening stopped."
+                },
+                enabled = wakeListening,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text("STOP WAKE WORD LISTENING")
             }
 
             Spacer(Modifier.height(10.dp))
